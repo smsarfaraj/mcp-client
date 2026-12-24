@@ -43,6 +43,28 @@ if (fs.existsSync(envPath)) {
 }
 
 const app = express();
+
+// ── Local-only guard ──────────────────────────────────────────────────────────
+// There is no login, and every route can use the service_role key. Listening on
+// 127.0.0.1 (see the bottom of this file) keeps other devices out, but a web page
+// open in your own browser can still send requests to localhost. So also check:
+//  - Host: a site that re-points its own domain at 127.0.0.1 (DNS rebinding)
+//    still sends its own domain name here.
+//  - Origin: when the browser sends one, it must be this app's own page.
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1"]);
+
+app.use((req, res, next) => {
+  const host = req.headers.host ?? "";
+  const origin = req.headers.origin;
+  const hostname = host.replace(/:\d+$/, "").toLowerCase();
+
+  if (!LOCAL_HOSTNAMES.has(hostname) || (origin && origin !== `http://${host}`)) {
+    res.status(403).json({ error: "Forbidden: open this app at http://localhost" });
+    return;
+  }
+  next();
+});
+
 app.use(express.json());
 
 // Serve the chat UI from /public
@@ -165,7 +187,8 @@ app.post("/api/chat", async (req, res) => {
         for (const block of response.content) {
           if (block.type !== "tool_use") continue;
 
-          console.log(`🔧 Claude calling tool: ${block.name}`, block.input);
+          // Tool name only: arguments can hold passwords and personal data
+          console.log(`🔧 Claude calling tool: ${block.name}`);
 
           const result = await mcpClient.callTool(
             block.name,
@@ -193,7 +216,8 @@ app.post("/api/chat", async (req, res) => {
 
 // ── Start server ──────────────────────────────────────────────────────────────
 const PORT = parseInt(process.env.PORT ?? "3000", 10);
-app.listen(PORT, () => {
+// 127.0.0.1, not the default (every network interface): only this machine can connect
+app.listen(PORT, "127.0.0.1", () => {
   console.log(`\n🚀 MCP Client running at http://localhost:${PORT}`);
   console.log(`   Tab 1: Chat with Claude (uses MCP tools via AI)`);
   console.log(`   Tab 2: Direct tool calls (no Claude, raw MCP)\n`);
