@@ -246,7 +246,9 @@ mcp-client/
 
 - The `.env` file is git-ignored — never commit your API keys
 - The MCP server child process inherits only the env vars you explicitly pass
-- For production use, add authentication to the Express routes
+- The app has no login. It listens on `127.0.0.1` only, and rejects requests whose `Host` or `Origin` header isn't this app, so other devices and other websites can't use it. Any program running on your own machine still can
+- Tool arguments are not logged, because they can contain passwords
+- Before making it reachable from anywhere else, add authentication to the Express routes
 
 ---
 
